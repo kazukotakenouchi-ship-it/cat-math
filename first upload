@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>にゃんこスネーク - 学習ゲーム</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <h1>にゃんこスネーク - 数学学習ゲーム</h1>
+
+  <nav>
+    <button id="btnGame">ゲーム</button>
+    <button id="btnCalendar">カレンダー</button>
+    <button id="btnDashboard">進捗ダッシュボード</button>
+    <a href="admin.html" target="_blank">管理画面</a>
+  </nav>
+
+  <section id="gameSection" class="active">
+    <canvas id="gameCanvas" width="480" height="480"></canvas>
+    <div>
+      <label for="playerName">プレイヤー名: </label>
+      <input id="playerName" type="text" placeholder="ニックネームを入力" />
+      <button id="startGame">スタート</button>
+      <button id="pauseGame">ポーズ</button>
+    </div>
+    <div id="assignmentList">
+      <h2>宿題</h2>
+      <ul id="assignments"></ul>
+    </div>
+  </section>
+
+  <section id="calendarSection">
+    <h2>学年カレンダー</h2>
+    <div id="calendar"></div>
+  </section>
+
+  <section id="dashboardSection">
+    <h2>進捗ダッシュボード</h2>
+    <canvas id="dashboardChart" width="480" height="320"></canvas>
+    <button id="exportCSV">CSVエクスポート</button>
+    <button id="clearLogs">ログ消去</button>
+  </section>
+
+  <script type="module" src="storage.js"></script>
+  <script type="module" src="calendar.js"></script>
+  <script type="module" src="dashboard.js"></script>
+  <script type="module" src="game.js"></script>
+  <script>
+    // 簡単な画面切替
+    const btnGame = document.getElementById('btnGame');
+    const btnCalendar = document.getElementById('btnCalendar');
+    const btnDashboard = document.getElementById('btnDashboard');
+    const gameSection = document.getElementById('gameSection');
+    const calendarSection = document.getElementById('calendarSection');
+    const dashboardSection = document.getElementById('dashboardSection');
+
+    btnGame.onclick = () => {
+      gameSection.classList.add('active');
+      calendarSection.classList.remove('active');
+      dashboardSection.classList.remove('active');
+    };
+    btnCalendar.onclick = () => {
+      gameSection.classList.remove('active');
+      calendarSection.classList.add('active');
+      dashboardSection.classList.remove('active');
+    };
+    btnDashboard.onclick = () => {
+      gameSection.classList.remove('active');
+      calendarSection.classList.remove('active');
+      dashboardSection.classList.add('active');
+    };
+  </script>
+</body>
+</html>
+body {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  margin: 12px;
+  background: #fff7f7;
+  color: #333;
+}
+h1 {
+  color: #d94c4c;
+}
+nav {
+  margin-bottom: 12px;
+}
+button {
+  margin-right: 8px;
+  padding: 6px 12px;
+  background: #f99;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+button:hover {
+  background: #e85b5b;
+  color: white;
+}
+section {
+  display: none;
+}
+section.active {
+  display: block;
+}
+canvas {
+  border: 2px solid #d94c4c;
+  background-color: #fff;
+  display: block;
+  margin: 12px auto;
+}
+#assignmentList ul {
+  list-style: none;
+  padding-left: 0;
+}
+#assignmentList ul li {
+  margin-bottom: 6px;
+}
+const STORAGE_KEYS = {
+  player: "csm_player",
+  events: "csm_events",
+  assignments: "csm_assignments",
+  calendar: "csm_calendar"
+};
+
+export function getPlayer() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.player)) || { id: "guest", name: "ゲスト" };
+  } catch {
+    return { id: "guest", name: "ゲスト" };
+  }
+}
+
+export function setPlayerName(name) {
+  let player = getPlayer();
+  player.name = name || "ゲスト";
+  if (!player.id || player.id === "guest") {
+    player.id = "p-" + Math.random().toString(36).slice(2, 8);
+  }
+  localStorage.setItem(STORAGE_KEYS.player, JSON.stringify(player));
+  return player;
+}
+
+export function pushEvent(event) {
+  let events = JSON.parse(localStorage.getItem(STORAGE_KEYS.events) || "[]");
+  events.push(event);
+  localStorage.setItem(STORAGE_KEYS.events, JSON.stringify(events));
+}
+
+export function listEvents() {
+  return JSON.parse(localStorage.getItem(STORAGE_KEYS.events) || "[]");
+}
+
+export function clearEvents() {
+  localStorage.setItem(STORAGE_KEYS.events, "[]");
+}
+
+export function listAssignments() {
+  return JSON.parse(localStorage.getItem(STORAGE_KEYS.assignments) || "[]");
+}
+
+export function addAssignment(assignment) {
+  let assignments = listAssignments();
+  assignment.id = "a-" + Math.random().toString(36).slice(2, 8);
+  assignment.createdAt = new Date().toISOString();
+  assignments.push(assignment);
+  localStorage.setItem(STORAGE_KEYS.assignments, JSON.stringify(assignments));
+  return assignment;
+}
+
+export function removeAssignment(id) {
+  let assignments = listAssignments().filter(a => a.id !== id);
+  localStorage.setItem(STORAGE_KEYS.assignments, JSON.stringify(assignments));
+}
+
+export function getCalendar() {
+  const defaultCalendar = {
+    "4": ["整数"],
+    "5": ["文字式"],
+    "6": ["方程式"],
+    "7": ["比例・反比例"],
+    "8": ["整数", "文字式"],
+    "9": ["図形"],
+    "11": ["データの活用"]
+  };
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.calendar)) || defaultCalendar;
+  } catch {
+    return defaultCalendar;
+  }
+}
+
+export function setCalendar(cal) {
+  localStorage.setItem(STORAGE_KEYS.calendar, JSON.stringify(cal));
+}
+
+export function topicsForMonth(month) {
+  let calendar = getCalendar();
+  return calendar[String(month)] || ["整数"];
+}
+import { getPlayer, setPlayerName, pushEvent, listAssignments, removeAssignment } from "./storage.js";
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const playerNameInput = document.getElementById("playerName");
+const startBtn = document.getElementById("startGame");
+const pauseBtn = document.getElementById("pauseGame");
+const assignmentsUl = document.getElementById("assignments");
+
+const GRID_SIZE = 20;
+const CELL_COUNT = canvas.width / GRID_SIZE;
+
+let snake = [{ x: 10, y: 10 }];
+let direction = { x: 1, y: 0 };
+let food = null;
+let running = false;
+let score = 0;
+let lastMoveTime = 0;
+let moveInterval = 300;
+
+let currentAssignments = [];
+
+function randomPosition() {
+  return {
+    x: Math.floor(Math.random() * CELL_COUNT),
+    y: Math.floor(Math.random() * CELL_COUNT),
+  };
+}
+
+function placeFood() {
+  let pos;
+  do {
+    pos = randomPosition();
+  } while (snake.some((seg) => seg.x === pos.x && seg.y === pos.y));
+  food = pos;
+}
+
+function drawCell(x, y, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x * GRID_SIZE, y * GRID_SIZE, GRID_SIZE - 2, GRID_SIZE - 2);
+}
+
+function drawSnake() {
+  snake.forEach((seg, idx) => {
+    drawCell(seg.x, seg.y, idx === 0 ? "#f06292" : "#ec407a");
+  });
+}
+
+function drawFood() {
+  if (!food) return;
+  drawCell(food.x, food.y, "#f8bbd0");
+}
+
+function resetGame() {
+  snake = [{ x: 10, y: 10 }];
+  direction = { x: 1, y: 0 };
+  score = 0;
+  placeFood();
+  running = false;
+}
+
+function gameOver() {
+  alert(`ゲームオーバー！スコア: ${score}`);
+  running = false;
+  pushEvent({
+    ts: new Date().toISOString(),
+    topic: "ゲームオーバー",
+    correct: false,
+    timeMs: 0,
+    score: score,
+  });
+  resetGame();
+  renderAssignments();
+}
+
+function moveSnake() {
+  const head = { x: snake[0].x + direction.x, y: snake[0].y + direction.y };
+
+  if (head.x < 0 || head.x >= CELL_COUNT || head.y < 0 || head.y >= CELL_COUNT) {
+    gameOver();
+    return;
+  }
+
+  if (snake.some((seg) => seg.x === head.x && seg.y === head.y)) {
+    gameOver();
+    return;
+  }
+
+  snake.unshift(head);
+
+  if (food && head.x === food.x && head.y === food.y) {
+    score += 1;
+
+    pushEvent({
+      ts: new Date().toISOString(),
+      topic: "お菓子をゲット",
+      correct: true,
+      timeMs: moveInterval,
+      score: score,
+    });
+
+    placeFood();
+
+    if (currentAssignments.length > 0) {
+      currentAssignments[0].count -= 1;
+      if (currentAssignments[0].count <= 0) {
+        alert(`宿題「${currentAssignments[0].title}」完了！`);
+        removeAssignment(currentAssignments[0].id);
+        currentAssignments.shift();
+      }
+      renderAssignments();
+    }
+  } else {
+    snake.pop();
+  }
+}
+
+function update(time) {
+  if (!running) {
+    lastMoveTime = time;
+    requestAnimationFrame(update);
+    return;
+  }
+  if (time - lastMoveTime > moveInterval) {
+    moveSnake();
+    lastMoveTime = time;
+    draw();
+  }
+  requestAnimationFrame(update);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawSnake();
+  drawFood();
+}
+
+function renderAssignments() {
+  currentAssignments = listAssignments();
+  assignmentsUl.innerHTML = "";
+  if (currentAssignments.length === 0) {
+    assignmentsUl.innerHTML = "<li>宿題はありません</li>";
+    return;
+  }
+  currentAssignments.forEach((a) => {
+    const li = document.createElement("li");
+    li.textContent = `${a.title} (${a.topic} ×${a.count}) `;
+    const startBtn = document.createElement("button");
+    startBtn.textContent = "開始";
+    startBtn.onclick = () => {
+      alert(`宿題「${a.title}」を開始します。ゲームで${a.count}問クリアしてください！`);
+      running = true;
+    };
+    li.appendChild(startBtn);
+    assignmentsUl.appendChild(li);
+  });
+}
+
+playerNameInput.value = getPlayer().name;
+
+playerNameInput.addEventListener("change", (e) => {
+  setPlayerName(e.target.value);
+});
+
+startBtn.addEventListener("click", () => {
+  if (!running) {
+    running = true;
+    requestAnimationFrame(update);
+  }
+});
+
+pauseBtn.addEventListener("click", () => {
+  running = false;
+});
+
+resetGame();
+renderAssignments();
+draw();
+import { getCalendar } from "./storage.js";
+
+const calendarDiv = document.getElementById("calendar");
+
+function renderCalendar() {
+  const calendar = getCalendar();
+
+  calendarDiv.innerHTML = "";
+  for (let month = 1; month <= 12; month++) {
+    const topics = calendar[String(month)] || [];
+    const monthDiv = document.createElement("div");
+    monthDiv.classList.add("month-item");
+    monthDiv.style.border = "1px solid #d94c4c";
+    monthDiv.style.margin = "4px";
+    monthDiv.style.padding = "8px";
+    monthDiv.style.borderRadius = "6px";
+    monthDiv.style.width = "110px";
+    monthDiv.style.display = "inline-block";
+    monthDiv.style.verticalAlign = "top";
+
+    const title = document.createElement("h3");
+    title.textContent = `${month}月`;
+    title.style.color = "#d94c4c";
+    monthDiv.appendChild(title);
+
+    if (topics.length === 0) {
+      monthDiv.appendChild(document.createTextNode("単元なし"));
+    } else {
+      const ul = document.createElement("ul");
+      topics.forEach((topic) => {
+        const li = document.createElement("li");
+        li.textContent = topic;
+        ul.appendChild(li);
+      });
+      monthDiv.appendChild(ul);
+    }
+    calendarDiv.appendChild(monthDiv);
+  }
+}
+
+window.onload = () => {
+  renderCalendar();
+};
+import { listEvents, clearEvents } from "./storage.js";
+
+const ctx = document.getElementById("dashboardChart").getContext("2d");
+const exportBtn = document.getElementById("exportCSV");
+const clearBtn = document.getElementById("clearLogs");
+
+let chartInstance = null;
+
+function summarizeEvents() {
+  const events = listEvents();
+  let correctCount = 0;
+  let totalCount = events.length;
+
+  events.forEach((e) => {https://github.com/kazukotakenouchi-ship-it/cat-math/tree/main
+    if (e.correct) correctCount++;
+  });
+
+  const accuracy = totalCount > 0 ? (correctCount / totalCount) * 100 : 0;
+
+  return { correctCount, totalCount, accuracy: accuracy.toFixed(2) };
+}
+
+function createChart() {
+  if (chartInstance) {
+    chartInstance.destroy();
+  }
+
+  const { correctCount, totalCount, accuracy } = summarizeEvents();
+
+  chartInstance = new Chart(ctx, {
+    type: "doughnut",
+    data: {
+      labels: ["正解", "不正解"],
+      datasets: [
+        {
+          label: "正答率",
+          data: [correctCount, totalCount - correctCount],
+          backgroundColor: ["#f06292", "#ef9a9a"],
+          borderWidth: 1,
+        },
+      ],
+    },
+    options: {
+      responsive: false,
+      plugins: {
+        legend: { position: "bottom" },
+        title: { display: true, text: `正答率: ${accuracy}%` },
+      },
+    },
+  });
+}
+
+function exportCSV() {
+  const events = listEvents();
+  let csv = "日時,トピック,正誤,スコア\n";
+  events.forEach((e) => {
+    csv += `"${e.ts}","${e.topic}","${e.correct ? "正解" : "不正解"}","${e.score || ""}"\n`;
+  });
+
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "progress.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+exportBtn.addEventListener("click", exportCSV);
+clearBtn.addEventListener("click", () => {
+  if (confirm("ログを消去してもよろしいですか？")) {
+    clearEvents();
+    createChart();
+  }
+});
+
+window.onload = () => {
+  createChart();
+};
